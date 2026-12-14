@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instagram Grid Preview</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #111111; --muted: #737373; --line: #e5e5e5;
+    --chip: #f2f2f2; --accent: #0095f6; --ok: #1f9d55; --warn: #e8890c;
+  }
+  [data-theme="dark"] {
+    --bg: #000000; --fg: #f5f5f5; --muted: #a8a8a8; --line: #262626;
+    --chip: #1c1c1c; --accent: #3aa6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 16px 12px 40px; }
+
+  /* Top bar */
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .bar select, .bar button { font: inherit; color: var(--fg); background: var(--chip);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .bar .spacer { flex: 1; }
+  .toggle[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+
+  /* Profile header */
+  .profile { display: flex; align-items: center; gap: 18px; padding: 4px 4px 16px; }
+  .avatar { width: 76px; height: 76px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    font-size: 28px; font-weight: 600; color: #fff;
+    background: linear-gradient(135deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+  .profile h1 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
+  .stats { display: flex; gap: 18px; color: var(--muted); }
+  .stats b { color: var(--fg); }
+
+  /* Stories row */
+  .stories { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 14px; scrollbar-width: none; }
+  .story { flex: none; width: 68px; text-align: center; cursor: pointer; font-size: 11px; color: var(--muted); }
+  .story .ring { width: 64px; height: 64px; border-radius: 50%; padding: 2px; margin: 0 auto 4px;
+    background: linear-gradient(135deg, #feda75, #fa7e1e, #d62976, #962fbf); }
+  .story .ring > div { width: 100%; height: 100%; border-radius: 50%; border: 2px solid var(--bg);
+    background: var(--chip) center/cover no-repeat; }
+  .story span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Tabs */
+  .tabs { display: flex; border-top: 1px solid var(--line); }
+  .tab { flex: 1; text-align: center; padding: 10px 0; cursor: pointer; color: var(--muted);
+    border-top: 1px solid transparent; margin-top: -1px; font-size: 12px; letter-spacing: .06em;
+    text-transform: uppercase; font-weight: 600; background: none; border-left: 0; border-right: 0; border-bottom: 0; }
+  .tab[aria-selected="true"] { color: var(--fg); border-top-color: var(--fg); }
+
+  /* Grid */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .grid.reels { grid-template-columns: repeat(3, 1fr); }
+  .cell { position: relative; aspect-ratio: 4 / 5; background: var(--chip); overflow: hidden; cursor: pointer;
+    user-select: none; }
+  .grid.reels .cell { aspect-ratio: 9 / 16; }
+  .cell img, .cell video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .cell .pillar { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px;
+    text-align: center; font-weight: 600; font-size: 13px; color: #fff; }
+  .cell .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px;
+    text-align: center; color: var(--muted); font-size: 12px; }
+  .icon { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; color: #fff;
+    filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+  .badges { position: absolute; left: 6px; top: 6px; display: flex; gap: 4px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 10px; color: #fff;
+    box-shadow: 0 0 2px rgba(0,0,0,.4); }
+  .badge.ok { background: var(--ok); }
+  .badge.fb { background: var(--warn); }
+  .badge.pin { background: rgba(0,0,0,.55); }
+  .hover { position: absolute; inset: 0; background: rgba(0,0,0,.55); color: #fff; opacity: 0;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px;
+    padding: 8px; text-align: center; transition: opacity .15s; font-size: 12px; }
+  .hover strong { font-size: 13px; }
+  .cell:hover .hover { opacity: 1; }
+  .cell.dragging { opacity: .35; }
+  .cell.over { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .editable .cell:not(.pinned) { cursor: grab; }
+
+  .msg { padding: 40px 16px; text-align: center; color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--fg);
+    color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  /* Lightbox */
+  .lb { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center;
+    justify-content: center; padding: 16px; z-index: 10; }
+  .lb.open { display: flex; }
+  .lb-card { background: var(--bg); border-radius: 10px; overflow: hidden; width: 100%; max-width: 900px;
+    max-height: 92vh; display: flex; flex-wrap: wrap; }
+  .lb-media { position: relative; flex: 1 1 380px; background: #000; display: grid; place-items: center;
+    min-height: 300px; max-height: 92vh; }
+  .lb-media img, .lb-media video { max-width: 100%; max-height: 92vh; display: block; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px;
+    border-radius: 50%; border: 0; background: rgba(255,255,255,.85); cursor: pointer; font-size: 18px; }
+  .lb-nav.prev { left: 10px; } .lb-nav.next { right: 10px; }
+  .dots { position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.4); }
+  .dots i.on { background: #fff; }
+  .lb-info { flex: 1 1 280px; padding: 16px; overflow-y: auto; max-height: 92vh; }
+  .lb-info h2 { font-size: 15px; margin: 0 0 4px; }
+  .lb-info .meta { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .lb-info .caption { white-space: pre-wrap; margin-bottom: 14px; }
+  .lb-info .row { margin: 6px 0; }
+  .lb-info .fbbox { background: var(--chip); border-left: 3px solid var(--warn); padding: 8px 10px;
+    border-radius: 4px; white-space: pre-wrap; }
+  .lb-info a { color: var(--accent); }
+  .lb-close { position: fixed; top: 10px; right: 14px; color: #fff; background: none; border: 0;
+    font-size: 30px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="bar">
+    <span class="spacer"></span>
+    <button class="toggle" id="pillarBtn" aria-pressed="false" title="Show content pillars instead of images">Pillars</button>
+    <button id="themeBtn" title="Light / dark">Dark</button>
+    <button id="refreshBtn" title="Reload from Notion">↻</button>
+  </div>
+
+  <div class="profile">
+    <div class="avatar" id="avatar">?</div>
+    <div>
+      <h1 id="handle">Loading…</h1>
+      <div class="stats"><span><b id="postCount">0</b> posts</span><span><b id="scheduledCount">0</b> scheduled</span><span><b id="approvedCount">0</b> approved</span></div>
+    </div>
+  </div>
+
+  <div class="stories" id="stories"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="grid" aria-selected="true">Grid</button>
+    <button class="tab" role="tab" data-tab="reels" aria-selected="false">Reels</button>
+  </div>
+
+  <div id="gridArea"><div class="msg">Loading posts…</div></div>
+</div>
+
+<div class="lb" id="lb" aria-hidden="true">
+  <button class="lb-close" id="lbClose" aria-label="Close">×</button>
+  <div class="lb-card" id="lbCard"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const editKey = params.get("key") || "";
+  const state = {
+    brand: params.get("name") || "",
+    posts: [], canEdit: false,
+    tab: "grid", pillars: false,
+    theme: params.get("theme") || "light",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const PILLAR_COLORS = { default: "#8a8a8a", gray: "#8a8a8a", brown: "#9a6b4f", orange: "#e8890c", yellow: "#d4a514",
+    green: "#2f9e6a", blue: "#3576d4", purple: "#8b5cc7", pink: "#d6548f", red: "#d64545" };
+
+  function toast(text) {
+    const t = $("toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+  function fmtDate(d) {
+    if (!d) return "No date";
+    const dt = new Date(d.length === 10 ? d + "T12:00:00" : d);
+    return dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }
+
+  // ---------- Data ----------
+  async function load() {
+    const q = new URLSearchParams();
+    if (editKey) q.set("key", editKey);
+    try {
+      const res = await fetch("/api/posts?" + q.toString(), { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not load posts");
+      state.posts = data.posts; state.canEdit = data.canEdit;
+      if (!params.get("name") && data.brand) state.brand = data.brand;
+      render();
+    } catch (e) {
+      $("gridArea").innerHTML = `<div class="msg">${esc(e.message)}</div>`;
+      $("handle").textContent = state.brand || "Grid preview";
+    }
+  }
+
+  // Grid order: pinned first (as on Instagram), then newest Post Date first.
+  function gridPosts() {
+    const list = state.posts.filter((p) => p.format !== "Story" && (state.tab !== "reels" || p.format === "Reel"));
+    const pinned = state.tab === "grid" ? list.filter((p) => p.pinned).slice(0, 3) : [];
+    const rest = list.filter((p) => !pinned.includes(p));
+    return { pinned, rest };
+  }
+
+  // ---------- Render ----------
+  function render() {
+    document.documentElement.dataset.theme = state.theme;
+    const name = state.brand || "Your brand";
+    $("handle").textContent = name;
+    $("avatar").textContent = name.trim().charAt(0).toUpperCase() || "?";
+    const feed = state.posts.filter((p) => p.format !== "Story");
+    $("postCount").textContent = feed.length;
+    $("scheduledCount").textContent = feed.filter((p) => p.status === "Scheduled").length;
+    $("approvedCount").textContent = feed.filter((p) => p.approved).length;
+
+    renderStories();
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === state.tab)));
+    $("pillarBtn").setAttribute("aria-pressed", String(state.pillars));
+    $("themeBtn").textContent = state.theme === "dark" ? "Light" : "Dark";
+    renderGrid();
+  }
+
+  function renderStories() {
+    const stories = state.posts.filter((p) => p.format === "Story").sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    $("stories").innerHTML = stories.map((p) => {
+      const m = p.media[0];
+      const bg = m && m.type === "image" ? `style="background-image:url('${esc(m.url)}')"` : "";
+      const label = p.date ? new Date(p.date.length === 10 ? p.date + "T12:00:00" : p.date).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "Story";
+      return `<div class="story" data-id="${esc(p.id)}"><div class="ring"><div ${bg}></div></div><span>${esc(label)}</span></div>`;
+    }).join("");
+    $("stories").style.display = stories.length ? "" : "none";
+  }
+
+  const ICONS = {
+    Carousel: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 2H8a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3Zm-15 6H3v11a3 3 0 0 0 3 3h11v-1H6a2 2 0 0 1-2-2Z"/></svg>',
+    Reel: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  };
+
+  function cellHtml(p, isPinned) {
+    const m = p.media[0];
+    let inner;
+    if (state.pillars) {
+      const color = PILLAR_COLORS[p.pillarColor] || PILLAR_COLORS.default;
+      inner = `<div class="pillar" style="background:${color}">${esc(p.pillar || "No pillar")}</div>`;
+    } else if (!m) {
+      inner = `<div class="empty">${esc(p.title || "Untitled")}<br>(no media yet)</div>`;
+    } else if (m.type === "video") {
+      inner = `<video src="${esc(m.url)}#t=0.1" muted playsinline preload="metadata"></video>`;
+    } else {
+      inner = `<img src="${esc(m.url)}" alt="" loading="lazy">`;
+    }
+    const badges = [];
+    if (isPinned) badges.push('<span class="badge pin">📌</span>');
+    if (p.approved) badges.push('<span class="badge ok">✓ Approved</span>');
+    else if (p.feedback) badges.push('<span class="badge fb">Feedback</span>');
+    const draggable = state.canEdit && !isPinned;
+    return `<div class="cell ${isPinned ? "pinned" : ""}" data-id="${esc(p.id)}" ${draggable ? 'draggable="true"' : ""}>
+      ${inner}${ICONS[p.format] || ""}
+      <div class="badges">${badges.join("")}</div>
+      <div class="hover"><strong>${esc(fmtDate(p.date))}</strong><span>${esc(p.title)}</span>${p.status ? `<span>${esc(p.status)}</span>` : ""}</div>
+    </div>`;
+  }
+
+  function renderGrid() {
+    const { pinned, rest } = gridPosts();
+    const area = $("gridArea");
+    if (!pinned.length && !rest.length) {
+      area.innerHTML = `<div class="msg">No ${state.tab === "reels" ? "reels" : "posts"} yet.<br>Add one in Notion and press ↻.</div>`;
+      return;
+    }
+    area.innerHTML = `<div class="grid ${state.tab === "reels" ? "reels" : ""} ${state.canEdit ? "editable" : ""}" id="grid">
+      ${pinned.map((p) => cellHtml(p, true)).join("")}${rest.map((p) => cellHtml(p, false)).join("")}</div>`;
+    if (state.canEdit) enableDrag();
+  }
+
+  // ---------- Drag to reorder (edit link only) ----------
+  // Drop a post onto another to move it into that spot. The set of dates stays the same;
+  // they are handed out again in the new order, newest date to the top-left.
+  let dragId = null;
+  function enableDrag() {
+    const grid = $("grid");
+    grid.addEventListener("dragstart", (e) => {
+      const cell = e.target.closest(".cell[draggable]"); if (!cell) return;
+      dragId = cell.dataset.id; cell.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId);
+    });
+    grid.addEventListener("dragend", () => {
+      dragId = null; grid.querySelectorAll(".dragging,.over").forEach((c) => c.classList.remove("dragging", "over"));
+    });
+    grid.addEventListener("dragover", (e) => {
+      const cell = e.target.closest(".cell[draggable]"); if (!cell || !dragId) return;
+      e.preventDefault(); grid.querySelectorAll(".over").forEach((c) => c.classList.remove("over"));
+      if (cell.dataset.id !== dragId) cell.classList.add("over");
+    });
+    grid.addEventListener("drop", (e) => {
+      const cell = e.target.closest(".cell[draggable]"); if (!cell || !dragId) return;
+      e.preventDefault(); move(dragId, cell.dataset.id);
+    });
+  }
+
+  async function move(fromId, toId) {
+    if (fromId === toId) return;
+    const { rest } = gridPosts();
+    const order = rest.map((p) => p.id);
+    const from = order.indexOf(fromId), to = order.indexOf(toId);
+    if (from < 0 || to < 0) return;
+    order.splice(to, 0, order.splice(from, 1)[0]);
+
+    const dates = rest.map((p) => p.date).filter(Boolean).sort().reverse();
+    if (dates.length !== rest.length) { toast("Give every post a Post Date before reordering."); return; }
+    const byId = Object.fromEntries(state.posts.map((p) => [p.id, p]));
+    const changes = [];
+    order.forEach((id, i) => { if (byId[id].date !== dates[i]) changes.push({ id, date: dates[i] }); });
+    if (!changes.length) return;
+
+    const before = changes.map((c) => ({ id: c.id, date: byId[c.id].date }));
+    changes.forEach((c) => (byId[c.id].date = c.date));
+    state.posts.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    renderGrid(); toast("Saving to Notion…");
+    try {
+      const res = await fetch("/api/reorder", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: editKey, changes }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Save failed");
+      toast(`Saved – ${data.updated} post date${data.updated === 1 ? "" : "s"} updated`);
+    } catch (e) {
+      before.forEach((b) => (byId[b.id].date = b.date));
+      state.posts.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      renderGrid(); toast("Couldn't save: " + e.message);
+    }
+  }
+
+  // ---------- Lightbox ----------
+  let lbPost = null, lbIndex = 0;
+  function openLb(id) {
+    lbPost = state.posts.find((p) => p.id === id); if (!lbPost) return;
+    lbIndex = 0; drawLb(); $("lb").classList.add("open"); $("lb").setAttribute("aria-hidden", "false");
+  }
+  function closeLb() {
+    $("lb").classList.remove("open"); $("lb").setAttribute("aria-hidden", "true");
+    $("lbCard").innerHTML = ""; lbPost = null;
+  }
+  function drawLb() {
+    const p = lbPost, m = p.media[lbIndex], n = p.media.length;
+    let media = '<div style="color:#aaa;padding:40px">No media yet</div>';
+    if (m && m.type === "video") media = `<video src="${esc(m.url)}" controls autoplay playsinline></video>`;
+    else if (m) media = `<img src="${esc(m.url)}" alt="">`;
+    const nav = n > 1 ? `<button class="lb-nav prev" data-step="-1" aria-label="Previous">‹</button>
+      <button class="lb-nav next" data-step="1" aria-label="Next">›</button>
+      <div class="dots">${p.media.map((_, i) => `<i class="${i === lbIndex ? "on" : ""}"></i>`).join("")}</div>` : "";
+    $("lbCard").innerHTML = `<div class="lb-media">${media}${nav}</div>
+      <div class="lb-info">
+        <h2>${esc(p.title || "Untitled")}</h2>
+        <div class="meta">${esc(fmtDate(p.date))} · ${esc(p.format)}${p.status ? " · " + esc(p.status) : ""}${p.pillar ? " · " + esc(p.pillar) : ""}</div>
+        <div class="caption">${esc(p.caption) || '<span style="color:var(--muted)">No caption yet</span>'}</div>
+        <div class="row"><b>Status:</b> ${p.approved ? `<span style="color:var(--ok)">✓ ${esc(p.status)}</span>` : esc(p.status || "Not set")}</div>
+        ${p.feedback ? `<div class="row"><b>Feedback:</b></div><div class="fbbox">${esc(p.feedback)}</div>` : ""}
+        ${state.canEdit ? `<div class="row" style="margin-top:14px"><a href="${esc(p.notionUrl)}" target="_blank" rel="noopener">Open in Notion ↗</a></div>` : ""}
+      </div>`;
+  }
+
+  // ---------- Events ----------
+  $("gridArea").addEventListener("click", (e) => { const c = e.target.closest(".cell"); if (c) openLb(c.dataset.id); });
+  $("stories").addEventListener("click", (e) => { const s = e.target.closest(".story"); if (s) openLb(s.dataset.id); });
+  $("lbClose").onclick = closeLb;
+  $("lb").addEventListener("click", (e) => {
+    if (e.target.id === "lb") return closeLb();
+    const b = e.target.closest(".lb-nav");
+    if (b && lbPost) { const n = lbPost.media.length; lbIndex = (lbIndex + Number(b.dataset.step) + n) % n; drawLb(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!lbPost) return;
+    if (e.key === "Escape") closeLb();
+    if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && lbPost.media.length > 1) {
+      const n = lbPost.media.length; lbIndex = (lbIndex + (e.key === "ArrowRight" ? 1 : -1) + n) % n; drawLb();
+    }
+  });
+  // Swipe for carousels on phones
+  let touchX = null;
+  $("lb").addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  $("lb").addEventListener("touchend", (e) => {
+    if (touchX == null || !lbPost || lbPost.media.length < 2) return;
+    const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+    if (Math.abs(dx) > 40) { const n = lbPost.media.length; lbIndex = (lbIndex + (dx < 0 ? 1 : -1) + n) % n; drawLb(); }
+  });
+  document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { state.tab = t.dataset.tab; render(); }));
+  $("pillarBtn").onclick = () => { state.pillars = !state.pillars; render(); };
+  $("themeBtn").onclick = () => { state.theme = state.theme === "dark" ? "light" : "dark"; render(); };
+  $("refreshBtn").onclick = () => { toast("Refreshing…"); load(); };
+
+  document.documentElement.dataset.theme = state.theme;
+  load();
+})();
+</script>
+</body>
+</html>

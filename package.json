@@ -1,0 +1,7 @@
+{
+  "name": "ig-grid-widget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Instagram-style grid preview for a Notion content database",
+  "engines": { "node": ">=18" }
+}
