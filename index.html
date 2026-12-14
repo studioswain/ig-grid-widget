@@ -27,9 +27,10 @@
 
   /* Profile header */
   .profile { display: flex; align-items: center; gap: 18px; padding: 4px 4px 16px; }
-  .avatar { width: 76px; height: 76px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  .avatar { position: relative; overflow: hidden; width: 76px; height: 76px; border-radius: 50%; flex: none; display: grid; place-items: center;
     font-size: 28px; font-weight: 600; color: #fff;
     background: linear-gradient(135deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+  .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .profile h1 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
   .stats { display: flex; gap: 18px; color: var(--muted); }
   .stats b { color: var(--fg); }
@@ -121,7 +122,7 @@
   </div>
 
   <div class="profile">
-    <div class="avatar" id="avatar">?</div>
+    <div class="avatar"><span id="avatar">?</span><img id="avatarImg" alt="" hidden></div>
     <div>
       <h1 id="handle">Loading…</h1>
       <div class="stats"><span><b id="postCount">0</b> posts</span><span><b id="scheduledCount">0</b> scheduled</span><span><b id="approvedCount">0</b> approved</span></div>
@@ -380,6 +381,15 @@
   $("pillarBtn").onclick = () => { state.pillars = !state.pillars; render(); };
   $("themeBtn").onclick = () => { state.theme = state.theme === "dark" ? "light" : "dark"; render(); };
   $("refreshBtn").onclick = () => { toast("Refreshing…"); load(); };
+
+  // Profile picture: upload avatar.jpg or avatar.png to the GitHub repository (next to index.html).
+  (function loadAvatar() {
+    const img = $("avatarImg"), tries = ["/avatar.jpg", "/avatar.png", "/avatar.jpeg", "/avatar.webp"];
+    let i = 0;
+    img.onload = () => { img.hidden = false; };
+    img.onerror = () => { if (++i < tries.length) img.src = tries[i]; };
+    img.src = tries[0];
+  })();
 
   document.documentElement.dataset.theme = state.theme;
   load();
