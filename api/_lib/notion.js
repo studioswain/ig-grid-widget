@@ -122,6 +122,31 @@ async function listPosts() {
   return posts;
 }
 
+// Story Highlights: a separate small database (optional).
+async function listHighlights() {
+  const id = (process.env.HIGHLIGHTS_DATABASE_ID || "").replace(/-/g, "");
+  if (!id) return [];
+  const data = await notion(`/databases/${id}/query`, {
+    method: "POST",
+    body: { sorts: [{ property: "Order", direction: "ascending" }], page_size: 50 },
+  });
+  const files = (prop) =>
+    ((prop && prop.files) || [])
+      .map((f) => {
+        const url = f.type === "external" ? f.external && f.external.url : f.file && f.file.url;
+        return url ? mediaItem(url, f.name) : null;
+      })
+      .filter(Boolean);
+  return data.results
+    .filter((page) => !(page.properties.Hide && page.properties.Hide.checkbox))
+    .map((page) => {
+      const p = page.properties;
+      const stories = files(p.Stories);
+      const cover = files(p.Cover)[0] || stories.find((m) => m.type === "image") || null;
+      return { id: page.id, name: plain(p.Name && p.Name.title), cover, stories };
+    });
+}
+
 async function setPostDate(pageId, start) {
   return notion(`/pages/${pageId}`, {
     method: "PATCH",
@@ -140,4 +165,4 @@ function sendError(res, err) {
   res.end(JSON.stringify({ error: err.message || "Something went wrong" }));
 }
 
-module.exports = { listPosts, setPostDate, keyOk, sendError, PROPS };
+module.exports = { listPosts, listHighlights, setPostDate, keyOk, sendError, PROPS };
