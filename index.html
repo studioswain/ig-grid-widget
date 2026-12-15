@@ -30,9 +30,22 @@
   .avatar { position: relative; overflow: hidden; width: 76px; height: 76px; border-radius: 50%; flex: none; display: grid; place-items: center;
     font-size: 28px; font-weight: 600; color: #fff;
     background: linear-gradient(135deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+  .avatar-wrap { width: 86px; height: 86px; border-radius: 50%; padding: 3px; flex: none; display: grid; place-items: center; }
+  .avatar-wrap.has-stories { cursor: pointer; background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+  .avatar-wrap.has-stories .avatar { border: 3px solid var(--bg); }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .profile h1 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
   .stats { display: flex; gap: 18px; color: var(--muted); }
+  .highlights { display: flex; gap: 16px; overflow-x: auto; padding: 0 4px 16px; scrollbar-width: none; }
+  .hl { flex: none; width: 68px; text-align: center; cursor: pointer; font-size: 12px; color: var(--fg); }
+  .hl .ring { width: 64px; height: 64px; border-radius: 50%; padding: 3px; margin: 0 auto 5px; border: 1px solid var(--line); }
+  .hl .ring > div { width: 100%; height: 100%; border-radius: 50%; background: var(--chip) center/cover no-repeat; }
+  .hl span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bio { padding: 0 4px 14px; white-space: pre-wrap; font-size: 14px; line-height: 1.45; }
+  .bio a { color: var(--link, #00376b); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  [data-theme="dark"] .bio a { --link: #e0f1ff; }
+  .bio a:hover { text-decoration: underline; }
+  .bio svg { width: 14px; height: 14px; }
   .stats b { color: var(--fg); }
 
   /* Stories row */
@@ -50,6 +63,7 @@
     border-top: 1px solid transparent; margin-top: -1px; font-size: 12px; letter-spacing: .06em;
     text-transform: uppercase; font-weight: 600; background: none; border-left: 0; border-right: 0; border-bottom: 0; }
   .tab[aria-selected="true"] { color: var(--fg); border-top-color: var(--fg); }
+  .tab svg { width: 22px; height: 22px; display: block; margin: 0 auto; }
 
   /* Grid */
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
@@ -122,18 +136,20 @@
   </div>
 
   <div class="profile">
-    <div class="avatar"><span id="avatar">?</span><img id="avatarImg" alt="" hidden></div>
+    <div class="avatar-wrap" id="avatarWrap"><div class="avatar"><span id="avatar">?</span><img id="avatarImg" alt="" hidden></div></div>
     <div>
       <h1 id="handle">Loading…</h1>
       <div class="stats"><span><b id="postCount">0</b> posts</span><span><b id="scheduledCount">0</b> scheduled</span><span><b id="approvedCount">0</b> approved</span></div>
     </div>
   </div>
 
-  <div class="stories" id="stories"></div>
+  <div class="bio" id="bio" hidden></div>
+  <div class="highlights" id="highlights" hidden></div>
+
 
   <div class="tabs" role="tablist">
-    <button class="tab" role="tab" data-tab="grid" aria-selected="true">Grid</button>
-    <button class="tab" role="tab" data-tab="reels" aria-selected="false">Reels</button>
+    <button class="tab" role="tab" data-tab="grid" aria-selected="true" aria-label="Posts" title="Posts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+    <button class="tab" role="tab" data-tab="reels" aria-selected="false" aria-label="Reels" title="Reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M3 8.5h18M8 3l3 5.5M14 3l3 5.5"/><path d="M10 12v6l5-3z" fill="currentColor"/></svg></button>
   </div>
 
   <div id="gridArea"><div class="msg">Loading posts…</div></div>
@@ -181,6 +197,8 @@
       if (!res.ok) throw new Error(data.error || "Could not load posts");
       state.posts = data.posts; state.canEdit = data.canEdit;
       if (!params.get("name") && data.brand) state.brand = data.brand;
+      state.bio = data.bio || ""; state.link = data.link || "";
+      state.highlights = data.highlights || [];
       render();
     } catch (e) {
       $("gridArea").innerHTML = `<div class="msg">${esc(e.message)}</div>`;
@@ -207,6 +225,8 @@
     $("scheduledCount").textContent = feed.filter((p) => p.status === "Scheduled").length;
     $("approvedCount").textContent = feed.filter((p) => p.approved).length;
 
+    renderBio();
+    renderHighlights();
     renderStories();
     document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === state.tab)));
     $("pillarBtn").setAttribute("aria-pressed", String(state.pillars));
@@ -214,15 +234,41 @@
     renderGrid();
   }
 
-  function renderStories() {
-    const stories = state.posts.filter((p) => p.format === "Story").sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-    $("stories").innerHTML = stories.map((p) => {
-      const m = p.media[0];
-      const bg = m && m.type === "image" ? `style="background-image:url('${esc(m.url)}')"` : "";
-      const label = p.date ? new Date(p.date.length === 10 ? p.date + "T12:00:00" : p.date).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "Story";
-      return `<div class="story" data-id="${esc(p.id)}"><div class="ring"><div ${bg}></div></div><span>${esc(label)}</span></div>`;
+  function renderBio() {
+    const el = $("bio");
+    let html = esc(state.bio || "");
+    if (state.link) {
+      const href = /^https?:\/\//i.test(state.link) ? state.link : "https://" + state.link;
+      const label = state.link.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+      html += (html ? "\n" : "") + `<a href="${esc(href)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>${esc(label)}</a>`;
+    }
+    el.innerHTML = html;
+    el.hidden = !html;
+  }
+
+  function renderHighlights() {
+    const list = state.highlights || [];
+    const el = $("highlights");
+    el.innerHTML = list.map((h) => {
+      const bg = h.cover ? `style="background-image:url('${esc(h.cover.url)}')"` : "";
+      return `<div class="hl" data-hl="${esc(h.id)}"><div class="ring"><div ${bg}></div></div><span>${esc(h.name)}</span></div>`;
     }).join("");
-    $("stories").style.display = stories.length ? "" : "none";
+    el.hidden = !list.length;
+  }
+
+  // Stories show from today onwards; they drop off the day after their Post Date.
+  function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function renderStories() {
+    const today = todayStr();
+    const stories = state.posts.filter((p) => p.format === "Story" && (!p.date || p.date.slice(0, 10) >= today)).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    // Like Instagram: current stories show as a coloured ring around the profile picture.
+    state.currentStories = stories;
+    const wrap = $("avatarWrap");
+    wrap.classList.toggle("has-stories", stories.length > 0);
+    wrap.title = stories.length ? `View ${stories.length} ${stories.length === 1 ? "story" : "stories"}` : "";
   }
 
   const ICONS = {
@@ -334,14 +380,36 @@
     $("lb").classList.remove("open"); $("lb").setAttribute("aria-hidden", "true");
     $("lbCard").innerHTML = ""; lbPost = null;
   }
+  function openHighlight(id) {
+    const h = (state.highlights || []).find((x) => x.id === id); if (!h) return;
+    lbPost = { isHighlight: true, title: h.name, media: h.stories.length ? h.stories : (h.cover ? [h.cover] : []) };
+    lbIndex = 0; drawLb(); $("lb").classList.add("open"); $("lb").setAttribute("aria-hidden", "false");
+  }
+  function openStories() {
+    const slides = [];
+    for (const s of state.currentStories || []) {
+      if (s.media.length) s.media.forEach((m) => slides.push({ story: s, media: m }));
+      else slides.push({ story: s, media: null });
+    }
+    if (!slides.length) return;
+    lbPost = { isStoryReel: true, slides, media: slides.map((x) => x.media) };
+    lbIndex = 0; drawLb(); $("lb").classList.add("open"); $("lb").setAttribute("aria-hidden", "false");
+  }
   function drawLb() {
-    const p = lbPost, m = p.media[lbIndex], n = p.media.length;
+    const box = lbPost, m = box.media[lbIndex], n = box.media.length;
+    const p = box.isStoryReel ? box.slides[lbIndex].story : box;
     let media = '<div style="color:#aaa;padding:40px">No media yet</div>';
     if (m && m.type === "video") media = `<video src="${esc(m.url)}" controls autoplay playsinline></video>`;
     else if (m) media = `<img src="${esc(m.url)}" alt="">`;
     const nav = n > 1 ? `<button class="lb-nav prev" data-step="-1" aria-label="Previous">‹</button>
       <button class="lb-nav next" data-step="1" aria-label="Next">›</button>
-      <div class="dots">${p.media.map((_, i) => `<i class="${i === lbIndex ? "on" : ""}"></i>`).join("")}</div>` : "";
+      <div class="dots">${box.media.map((_, i) => `<i class="${i === lbIndex ? "on" : ""}"></i>`).join("")}</div>` : "";
+    if (p.isHighlight) {
+      $("lbCard").innerHTML = `<div class="lb-media">${media}${nav}</div>
+        <div class="lb-info"><h2>${esc(p.title || "Highlight")}</h2>
+        <div class="meta">Story highlight · ${n} ${n === 1 ? "story" : "stories"}</div></div>`;
+      return;
+    }
     $("lbCard").innerHTML = `<div class="lb-media">${media}${nav}</div>
       <div class="lb-info">
         <h2>${esc(p.title || "Untitled")}</h2>
@@ -355,7 +423,8 @@
 
   // ---------- Events ----------
   $("gridArea").addEventListener("click", (e) => { const c = e.target.closest(".cell"); if (c) openLb(c.dataset.id); });
-  $("stories").addEventListener("click", (e) => { const s = e.target.closest(".story"); if (s) openLb(s.dataset.id); });
+  $("highlights").addEventListener("click", (e) => { const h = e.target.closest(".hl"); if (h) openHighlight(h.dataset.hl); });
+  $("avatarWrap").addEventListener("click", () => { if ((state.currentStories || []).length) openStories(); });
   $("lbClose").onclick = closeLb;
   $("lb").addEventListener("click", (e) => {
     if (e.target.id === "lb") return closeLb();
