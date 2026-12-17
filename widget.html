@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Planner</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #111111; --muted: #737373; --line: #e5e5e5;
+    --chip: #f2f2f2; --accent: #0095f6; --ok: #1f9d55; --warn: #e8890c;
+  }
+  [data-theme="dark"] {
+    --bg: #000000; --fg: #f5f5f5; --muted: #a8a8a8; --line: #262626;
+    --chip: #1c1c1c; --accent: #3aa6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 16px 12px 40px; }
+
+  /* Top bar */
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .bar select, .bar button { font: inherit; color: var(--fg); background: var(--chip);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .bar .spacer { flex: 1; }
+  .toggle[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+
+  /* Profile header */
+  .profile { display: flex; align-items: center; gap: 18px; padding: 4px 4px 16px; }
+  .avatar { position: relative; overflow: hidden; width: 76px; height: 76px; border-radius: 50%; flex: none; display: grid; place-items: center;
+    font-size: 28px; font-weight: 600; color: #fff;
+    background: linear-gradient(135deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+  .avatar-wrap { width: 86px; height: 86px; border-radius: 50%; padding: 3px; flex: none; display: grid; place-items: center; }
+  .avatar-wrap.has-stories { cursor: pointer; background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+  .avatar-wrap.has-stories .avatar { border: 3px solid var(--bg); }
+  .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .profile h1 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
+  .stats { display: flex; gap: 18px; color: var(--muted); }
+  .highlights { display: flex; gap: 16px; overflow-x: auto; padding: 0 4px 16px; scrollbar-width: none; }
+  .hl { flex: none; width: 68px; text-align: center; cursor: pointer; font-size: 12px; color: var(--fg); }
+  .hl .ring { width: 64px; height: 64px; border-radius: 50%; padding: 3px; margin: 0 auto 5px; border: 1px solid var(--line); }
+  .hl .ring > div { width: 100%; height: 100%; border-radius: 50%; background: var(--chip) center/cover no-repeat; }
+  .hl span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bio { padding: 0 4px 14px; white-space: pre-wrap; font-size: 14px; line-height: 1.45; }
+  .bio a { color: var(--link, #00376b); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  [data-theme="dark"] .bio a { --link: #e0f1ff; }
+  .bio a:hover { text-decoration: underline; }
+  .bio svg { width: 14px; height: 14px; }
+  .stats b { color: var(--fg); }
+  .profile > div:last-child { min-width: 0; }
+  .profile h1 { overflow-wrap: anywhere; }
+  .stats { flex-wrap: wrap; row-gap: 2px; }
+  @media (max-width: 460px) {
+    .wrap { padding: 12px 8px 32px; }
+    .profile { gap: 12px; }
+    .avatar-wrap { width: 68px; height: 68px; }
+    .avatar { width: 60px; height: 60px; font-size: 22px; }
+    .profile h1 { font-size: 15px; }
+    .stats { gap: 4px 12px; font-size: 12px; }
+    .bar { margin-bottom: 8px; }
+    .bar button { padding: 4px 8px; font-size: 12px; }
+  }
+
+  /* Stories row */
+  .stories { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 14px; scrollbar-width: none; }
+  .story { flex: none; width: 68px; text-align: center; cursor: pointer; font-size: 11px; color: var(--muted); }
+  .story .ring { width: 64px; height: 64px; border-radius: 50%; padding: 2px; margin: 0 auto 4px;
+    background: linear-gradient(135deg, #feda75, #fa7e1e, #d62976, #962fbf); }
+  .story .ring > div { width: 100%; height: 100%; border-radius: 50%; border: 2px solid var(--bg);
+    background: var(--chip) center/cover no-repeat; }
+  .story span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Tabs */
+  .tabs { display: flex; border-top: 1px solid var(--line); }
+  .tab { flex: 1; text-align: center; padding: 10px 0; cursor: pointer; color: var(--muted);
+    border-top: 1px solid transparent; margin-top: -1px; font-size: 12px; letter-spacing: .06em;
+    text-transform: uppercase; font-weight: 600; background: none; border-left: 0; border-right: 0; border-bottom: 0; }
+  .tab[aria-selected="true"] { color: var(--fg); border-top-color: var(--fg); }
+  .tab svg { width: 22px; height: 22px; display: block; margin: 0 auto; }
+
+  /* Grid */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .grid.reels { grid-template-columns: repeat(3, 1fr); }
+  .cell { position: relative; aspect-ratio: 4 / 5; background: var(--chip); overflow: hidden; cursor: pointer;
+    user-select: none; }
+  .grid.reels .cell { aspect-ratio: 9 / 16; }
+  .cell img, .cell video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .cell .pillar { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px;
+    text-align: center; font-weight: 600; font-size: 13px; color: #fff; }
+  .cell .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px;
+    text-align: center; color: var(--muted); font-size: 12px; }
+  .icon { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; color: #fff;
+    filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+  .badges { position: absolute; left: 6px; top: 6px; display: flex; gap: 4px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 10px; color: #fff;
+    box-shadow: 0 0 2px rgba(0,0,0,.4); }
+  .badge.ok { background: var(--ok); }
+  .badge.fb { background: var(--warn); }
+  .icon.pin { width: 20px; height: 20px; }
+  .hover { position: absolute; inset: 0; background: rgba(0,0,0,.55); color: #fff; opacity: 0;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px;
+    padding: 8px; text-align: center; transition: opacity .15s; font-size: 12px; }
+  .hover strong { font-size: 13px; }
+  .cell:hover .hover { opacity: 1; }
+  .cell.dragging { opacity: .35; }
+  .cell.over { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .editable .cell:not(.pinned) { cursor: grab; }
+
+  .msg { padding: 40px 16px; text-align: center; color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--fg);
+    color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+    transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  /* Lightbox */
+  .lb { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center;
+    justify-content: center; padding: 16px; z-index: 10; }
+  .lb.open { display: flex; }
+  .lb-card { background: var(--bg); border-radius: 10px; overflow: hidden auto; width: 100%; max-width: 900px;
+    max-height: 92vh; display: flex; flex-wrap: wrap; }
+  .lb-media { position: relative; flex: 1 1 380px; background: #000; display: grid; place-items: center;
+    min-height: 300px; max-height: 92vh; }
+  .lb-media img, .lb-media video { max-width: 100%; max-height: 92vh; display: block; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px;
+    border-radius: 50%; border: 0; background: rgba(255,255,255,.85); cursor: pointer; font-size: 18px; }
+  .lb-nav.prev { left: 10px; } .lb-nav.next { right: 10px; }
+  .dots { position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.4); }
+  .dots i.on { background: #fff; }
+  .lb-info { flex: 1 1 280px; padding: 16px; overflow-y: auto; max-height: 92vh; }
+  /* Reels and Stories: full-height video with the caption over the bottom, like Instagram */
+  .lb-card.reel { display: block; width: auto; max-width: 100%; background: #000; overflow: hidden; }
+  .reel-stage { position: relative; width: min(420px, calc(100vw - 32px), calc(92vh * 9 / 16)); aspect-ratio: 9 / 16;
+    background: #000; display: grid; place-items: center; overflow: hidden; }
+  .reel-stage > img, .reel-stage > video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .reel-stage .dots { top: 10px; bottom: auto; }
+  .reel-ov { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 14px 14px; color: #fff; font-size: 13px;
+    line-height: 1.45; background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.72) 45%); max-height: 75%; overflow-y: auto; }
+  .reel-ov .who { font-weight: 600; margin-bottom: 3px; }
+  .reel-ov .cap { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .reel-ov.expanded .cap { display: block; -webkit-line-clamp: unset; }
+  .reel-more { background: none; border: 0; color: rgba(255,255,255,.75); font: inherit; padding: 0; cursor: pointer; }
+  .reel-meta { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,.8); }
+  .reel-fb { margin-top: 6px; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: rgba(232,137,12,.85); }
+  .reel-ov a { color: #fff; font-size: 12px; }
+  .reel-btn { position: absolute; top: 10px; left: 10px; width: 32px; height: 32px; border-radius: 50%; border: 0;
+    background: rgba(0,0,0,.45); color: #fff; cursor: pointer; display: grid; place-items: center; z-index: 2; }
+  .reel-btn svg { width: 16px; height: 16px; }
+  .reel-paused { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .reel-paused[hidden] { display: none; }
+  .reel-paused svg { width: 56px; height: 56px; color: rgba(255,255,255,.85); filter: drop-shadow(0 0 4px rgba(0,0,0,.5)); }
+  @media (max-width: 700px) {
+    .lb { padding: 8px; align-items: flex-start; }
+    .lb-card { max-height: calc(100vh - 16px); }
+    .lb-media { flex-basis: 100%; min-height: 0; max-height: 58vh; }
+    .lb-media img, .lb-media video { max-height: 58vh; }
+    .lb-info { max-height: none; overflow: visible; }
+  }
+  @media (max-height: 560px) {
+    .lb-media, .lb-media img, .lb-media video { max-height: 52vh; }
+  }
+  .lb-info h2 { font-size: 15px; margin: 0 0 4px; }
+  .lb-info .meta { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .lb-info .caption { white-space: pre-wrap; margin-bottom: 14px; }
+  .lb-info .row { margin: 6px 0; }
+  .lb-info .fbbox { background: var(--chip); border-left: 3px solid var(--warn); padding: 8px 10px;
+    border-radius: 4px; white-space: pre-wrap; }
+  .lb-info a { color: var(--accent); }
+  .lb-close { position: fixed; top: 10px; right: 14px; color: #fff; background: rgba(0,0,0,.5); border: 0;
+    font-size: 26px; line-height: 1; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; z-index: 20; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="bar">
+    <span class="spacer"></span>
+    <button class="toggle" id="pillarBtn" aria-pressed="false" title="Show content pillars instead of images">Pillars</button>
+    <button id="themeBtn" title="Light / dark">Dark</button>
+    <button id="refreshBtn" title="Reload from Notion">↻</button>
+  </div>
+
+  <div class="profile">
+    <div class="avatar-wrap" id="avatarWrap"><div class="avatar"><span id="avatar">?</span><img id="avatarImg" alt="" hidden></div></div>
+    <div>
+      <h1 id="handle">Loading…</h1>
+      <div class="stats"><span><b id="postCount">0</b> posts</span><span><b id="scheduledCount">0</b> scheduled</span><span><b id="approvedCount">0</b> approved</span></div>
+    </div>
+  </div>
+
+  <div class="bio" id="bio" hidden></div>
+  <div class="highlights" id="highlights" hidden></div>
+
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="grid" aria-selected="true" aria-label="Posts" title="Posts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+    <button class="tab" role="tab" data-tab="reels" aria-selected="false" aria-label="Reels" title="Reels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M3 8.5h18M8 3l3 5.5M14 3l3 5.5"/><path d="M10 12v6l5-3z" fill="currentColor"/></svg></button>
+  </div>
+
+  <div id="gridArea"><div class="msg">Loading posts…</div></div>
+</div>
+
+<div class="lb" id="lb" aria-hidden="true">
+  <button class="lb-close" id="lbClose" aria-label="Close">×</button>
+  <div class="lb-card" id="lbCard"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const API = location.pathname.replace(/\/+$/, "");
+  const editKey = params.get("key") || "";
+  const state = {
+    brand: params.get("name") || "",
+    posts: [], canEdit: false,
+    tab: "grid", pillars: false,
+    theme: params.get("theme") || "light",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const PILLAR_COLORS = { default: "#8a8a8a", gray: "#8a8a8a", brown: "#9a6b4f", orange: "#e8890c", yellow: "#d4a514",
+    green: "#2f9e6a", blue: "#3576d4", purple: "#8b5cc7", pink: "#d6548f", red: "#d64545" };
+
+  function toast(text) {
+    const t = $("toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+  function fmtDate(d) {
+    if (!d) return "No date";
+    const dt = new Date(d.length === 10 ? d + "T12:00:00" : d);
+    return dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }
+
+  // ---------- Data ----------
+  async function load() {
+    const q = new URLSearchParams();
+    if (editKey) q.set("key", editKey);
+    try {
+      const res = await fetch(API + "/posts?" + q.toString(), { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not load posts");
+      state.posts = data.posts; state.canEdit = data.canEdit;
+      if (!params.get("name") && data.brand) state.brand = data.brand;
+      state.bio = data.bio || ""; state.link = data.link || "";
+      state.highlights = data.highlights || [];
+      setAvatar(data.avatar);
+      render();
+    } catch (e) {
+      $("gridArea").innerHTML = `<div class="msg">${esc(e.message)}</div>`;
+      $("handle").textContent = state.brand || "Grid preview";
+    }
+  }
+
+  // Grid order: pinned first (as on Instagram), then newest Post Date first.
+  function gridPosts() {
+    const list = state.posts.filter((p) => p.format !== "Story" && (state.tab !== "reels" || p.format === "Reel"));
+    const pinned = state.tab === "grid" ? list.filter((p) => p.pinned).slice(0, 3) : [];
+    const rest = list.filter((p) => !pinned.includes(p));
+    return { pinned, rest };
+  }
+
+  // ---------- Render ----------
+  function render() {
+    document.documentElement.dataset.theme = state.theme;
+    const name = state.brand || "Your brand";
+    $("handle").textContent = name;
+    $("avatar").textContent = name.trim().charAt(0).toUpperCase() || "?";
+    const feed = state.posts.filter((p) => p.format !== "Story");
+    $("postCount").textContent = feed.length;
+    $("scheduledCount").textContent = feed.filter((p) => p.status === "Scheduled").length;
+    $("approvedCount").textContent = feed.filter((p) => p.approved).length;
+
+    renderBio();
+    renderHighlights();
+    renderStories();
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === state.tab)));
+    $("pillarBtn").setAttribute("aria-pressed", String(state.pillars));
+    $("themeBtn").textContent = state.theme === "dark" ? "Light" : "Dark";
+    renderGrid();
+  }
+
+  function renderBio() {
+    const el = $("bio");
+    let html = esc(state.bio || "");
+    if (state.link) {
+      const href = /^https?:\/\//i.test(state.link) ? state.link : "https://" + state.link;
+      const label = state.link.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+      html += (html ? "\n" : "") + `<a href="${esc(href)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>${esc(label)}</a>`;
+    }
+    el.innerHTML = html;
+    el.hidden = !html;
+  }
+
+  function renderHighlights() {
+    const list = state.highlights || [];
+    const el = $("highlights");
+    el.innerHTML = list.map((h) => {
+      const bg = h.cover ? `style="background-image:url('${esc(h.cover.url)}')"` : "";
+      return `<div class="hl" data-hl="${esc(h.id)}"><div class="ring"><div ${bg}></div></div><span>${esc(h.name)}</span></div>`;
+    }).join("");
+    el.hidden = !list.length;
+  }
+
+  // Stories show from today onwards; they drop off the day after their Post Date.
+  function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function renderStories() {
+    const today = todayStr();
+    const stories = state.posts.filter((p) => p.format === "Story" && (!p.date || p.date.slice(0, 10) >= today)).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    // Like Instagram: current stories show as a coloured ring around the profile picture.
+    state.currentStories = stories;
+    const wrap = $("avatarWrap");
+    wrap.classList.toggle("has-stories", stories.length > 0);
+    wrap.title = stories.length ? `View ${stories.length} ${stories.length === 1 ? "story" : "stories"}` : "";
+  }
+
+  const ICONS = {
+    Carousel: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 2H8a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3Zm-15 6H3v11a3 3 0 0 0 3 3h11v-1H6a2 2 0 0 1-2-2Z"/></svg>',
+    Reel: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+    Pinned: '<svg class="icon pin" viewBox="0 0 24 24" fill="currentColor" aria-label="Pinned"><path d="M15.6 2.3a1.1 1.1 0 0 1 1.5 0l4.6 4.6a1.1 1.1 0 0 1 0 1.5l-.6.6a2.2 2.2 0 0 1-2.2.6l-3.2 3.2.6 3.5a1.1 1.1 0 0 1-.3 1l-1 1a1.1 1.1 0 0 1-1.5 0l-3.1-3.1-5.3 5.3a1 1 0 0 1-1.4-1.4l5.3-5.3-3.1-3.1a1.1 1.1 0 0 1 0-1.5l1-1a1.1 1.1 0 0 1 1-.3l3.5.6 3.2-3.2a2.2 2.2 0 0 1 .6-2.2Z"/></svg>',
+  };
+
+  function cellHtml(p, isPinned) {
+    const m = p.media[0];
+    let inner;
+    if (state.pillars) {
+      const color = PILLAR_COLORS[p.pillarColor] || PILLAR_COLORS.default;
+      inner = `<div class="pillar" style="background:${color}">${esc(p.pillar || "No pillar")}</div>`;
+    } else if (p.cover) {
+      inner = `<img src="${esc(p.cover)}" alt="" loading="lazy">`;
+    } else if (!m) {
+      inner = `<div class="empty">${esc(p.title || "Untitled")}<br>(no media yet)</div>`;
+    } else if (m.type === "video") {
+      inner = `<video src="${esc(m.url)}#t=0.1" muted playsinline preload="metadata"></video>`;
+    } else {
+      inner = `<img src="${esc(m.url)}" alt="" loading="lazy">`;
+    }
+    const badges = [];
+    if (p.approved) badges.push('<span class="badge ok">✓ Approved</span>');
+    else if (p.feedback) badges.push('<span class="badge fb">Feedback</span>');
+    const draggable = state.canEdit && !isPinned;
+    return `<div class="cell ${isPinned ? "pinned" : ""}" data-id="${esc(p.id)}" ${draggable ? 'draggable="true"' : ""}>
+      ${inner}${isPinned ? ICONS.Pinned : ICONS[p.format] || ""}
+      <div class="badges">${badges.join("")}</div>
+      <div class="hover"><strong>${esc(fmtDate(p.date))}</strong><span>${esc(p.title)}</span>${p.status ? `<span>${esc(p.status)}</span>` : ""}</div>
+    </div>`;
+  }
+
+  function renderGrid() {
+    const { pinned, rest } = gridPosts();
+    const area = $("gridArea");
+    if (!pinned.length && !rest.length) {
+      area.innerHTML = `<div class="msg">No ${state.tab === "reels" ? "reels" : "posts"} yet.<br>Add one in Notion and press ↻.</div>`;
+      return;
+    }
+    area.innerHTML = `<div class="grid ${state.tab === "reels" ? "reels" : ""} ${state.canEdit ? "editable" : ""}" id="grid">
+      ${pinned.map((p) => cellHtml(p, true)).join("")}${rest.map((p) => cellHtml(p, false)).join("")}</div>`;
+    if (state.canEdit) enableDrag();
+  }
+
+  // ---------- Drag to reorder (edit link only) ----------
+  // Drop a post onto another to move it into that spot. The set of dates stays the same;
+  // they are handed out again in the new order, newest date to the top-left.
+  let dragId = null;
+  function enableDrag() {
+    const grid = $("grid");
+    grid.addEventListener("dragstart", (e) => {
+      const cell = e.target.closest(".cell[draggable]"); if (!cell) return;
+      dragId = cell.dataset.id; cell.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId);
+    });
+    grid.addEventListener("dragend", () => {
+      dragId = null; grid.querySelectorAll(".dragging,.over").forEach((c) => c.classList.remove("dragging", "over"));
+    });
+    grid.addEventListener("dragover", (e) => {
+      const cell = e.target.closest(".cell[draggable]"); if (!cell || !dragId) return;
+      e.preventDefault(); grid.querySelectorAll(".over").forEach((c) => c.classList.remove("over"));
+      if (cell.dataset.id !== dragId) cell.classList.add("over");
+    });
+    grid.addEventListener("drop", (e) => {
+      const cell = e.target.closest(".cell[draggable]"); if (!cell || !dragId) return;
+      e.preventDefault(); move(dragId, cell.dataset.id);
+    });
+  }
+
+  async function move(fromId, toId) {
+    if (fromId === toId) return;
+    const { rest } = gridPosts();
+    const order = rest.map((p) => p.id);
+    const from = order.indexOf(fromId), to = order.indexOf(toId);
+    if (from < 0 || to < 0) return;
+    order.splice(to, 0, order.splice(from, 1)[0]);
+
+    const dates = rest.map((p) => p.date).filter(Boolean).sort().reverse();
+    if (dates.length !== rest.length) { toast("Give every post a Post Date before reordering."); return; }
+    const byId = Object.fromEntries(state.posts.map((p) => [p.id, p]));
+    const changes = [];
+    order.forEach((id, i) => { if (byId[id].date !== dates[i]) changes.push({ id, date: dates[i] }); });
+    if (!changes.length) return;
+
+    const before = changes.map((c) => ({ id: c.id, date: byId[c.id].date }));
+    changes.forEach((c) => (byId[c.id].date = c.date));
+    state.posts.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    renderGrid(); toast("Saving to Notion…");
+    try {
+      const res = await fetch(API + "/reorder", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: editKey, changes }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Save failed");
+      toast(`Saved – ${data.updated} post date${data.updated === 1 ? "" : "s"} updated`);
+    } catch (e) {
+      before.forEach((b) => (byId[b.id].date = b.date));
+      state.posts.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      renderGrid(); toast("Couldn't save: " + e.message);
+    }
+  }
+
+  // ---------- Lightbox ----------
+  let lbPost = null, lbIndex = 0;
+  function openLb(id) {
+    lbPost = state.posts.find((p) => p.id === id); if (!lbPost) return;
+    lbIndex = 0; drawLb(); $("lb").classList.add("open"); $("lb").setAttribute("aria-hidden", "false");
+  }
+  function closeLb() {
+    $("lb").classList.remove("open"); $("lb").setAttribute("aria-hidden", "true");
+    $("lbCard").innerHTML = ""; lbPost = null;
+  }
+  function openHighlight(id) {
+    const h = (state.highlights || []).find((x) => x.id === id); if (!h) return;
+    lbPost = { isHighlight: true, title: h.name, media: h.stories.length ? h.stories : (h.cover ? [h.cover] : []) };
+    lbIndex = 0; drawLb(); $("lb").classList.add("open"); $("lb").setAttribute("aria-hidden", "false");
+  }
+  function openStories() {
+    const slides = [];
+    for (const s of state.currentStories || []) {
+      if (s.media.length) s.media.forEach((m) => slides.push({ story: s, media: m }));
+      else slides.push({ story: s, media: null });
+    }
+    if (!slides.length) return;
+    lbPost = { isStoryReel: true, slides, media: slides.map((x) => x.media) };
+    lbIndex = 0; drawLb(); $("lb").classList.add("open"); $("lb").setAttribute("aria-hidden", "false");
+  }
+  const SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  const SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+  const PLAY_BIG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+
+  // Reels, Stories and highlights open Instagram-style: full-height, caption over the bottom.
+  function drawReel(box, m, n, p, nav) {
+    const isVideo = m && m.type === "video";
+    let media = '<div style="color:#aaa;padding:40px">No media yet</div>';
+    if (isVideo) media = `<video src="${esc(m.url)}" autoplay loop playsinline></video>`;
+    else if (m) media = `<img src="${esc(m.url)}" alt="">`;
+    let ov;
+    if (p.isHighlight) {
+      ov = `<div class="who">${esc(p.title || "Highlight")}</div><div class="reel-meta">Story highlight · ${n} ${n === 1 ? "story" : "stories"}</div>`;
+    } else {
+      const status = p.status ? (p.approved ? "✓ " + p.status : p.status) : "";
+      const meta = [fmtDate(p.date), p.format, status].filter(Boolean).join(" · ");
+      ov = `<div class="who">${esc(state.brand || "Your brand")}</div>
+        ${p.caption ? `<div class="cap">${esc(p.caption)}</div><button class="reel-more" type="button" hidden>more</button>` : `<div class="cap" style="opacity:.75">${esc(p.title || "No caption yet")}</div>`}
+        <div class="reel-meta">${esc(meta)}</div>
+        ${p.feedback ? `<div class="reel-fb"><b>Feedback:</b> ${esc(p.feedback)}</div>` : ""}
+        ${state.canEdit && p.notionUrl ? `<div class="reel-meta"><a href="${esc(p.notionUrl)}" target="_blank" rel="noopener">Open in Notion ↗</a></div>` : ""}`;
+    }
+    $("lbCard").className = "lb-card reel";
+    $("lbCard").innerHTML = `<div class="reel-stage">${media}${isVideo ? `<button class="reel-btn reel-mute" type="button" aria-label="Sound">${SOUND_ON}</button><div class="reel-paused" hidden>${PLAY_BIG}</div>` : ""}${nav}<div class="reel-ov">${ov}</div></div>`;
+    // Only show "more" when the caption is actually cut off.
+    const cap = $("lbCard").querySelector(".reel-ov .cap"), more = $("lbCard").querySelector(".reel-more");
+    if (cap && more) requestAnimationFrame(() => { more.hidden = cap.scrollHeight <= cap.clientHeight + 1; });
+    // If the browser won't autoplay with sound, start muted instead (like Instagram).
+    const v = $("lbCard").querySelector(".reel-stage > video"), mb = $("lbCard").querySelector(".reel-mute");
+    if (v) v.play().catch(() => { v.muted = true; if (mb) mb.innerHTML = SOUND_OFF; v.play().catch(() => {}); });
+  }
+
+  function drawLb() {
+    const box = lbPost, m = box.media[lbIndex], n = box.media.length;
+    const p = box.isStoryReel ? box.slides[lbIndex].story : box;
+    const navEarly = n > 1 ? `<button class="lb-nav prev" data-step="-1" aria-label="Previous">‹</button>
+      <button class="lb-nav next" data-step="1" aria-label="Next">›</button>
+      <div class="dots">${box.media.map((_, i) => `<i class="${i === lbIndex ? "on" : ""}"></i>`).join("")}</div>` : "";
+    if (p.isHighlight || box.isStoryReel || p.format === "Reel" || p.format === "Story") return drawReel(box, m, n, p, navEarly);
+    $("lbCard").className = "lb-card";
+    let media = '<div style="color:#aaa;padding:40px">No media yet</div>';
+    if (m && m.type === "video") media = `<video src="${esc(m.url)}" controls autoplay playsinline></video>`;
+    else if (m) media = `<img src="${esc(m.url)}" alt="">`;
+    const nav = n > 1 ? `<button class="lb-nav prev" data-step="-1" aria-label="Previous">‹</button>
+      <button class="lb-nav next" data-step="1" aria-label="Next">›</button>
+      <div class="dots">${box.media.map((_, i) => `<i class="${i === lbIndex ? "on" : ""}"></i>`).join("")}</div>` : "";
+    if (p.isHighlight) {
+      $("lbCard").innerHTML = `<div class="lb-media">${media}${nav}</div>
+        <div class="lb-info"><h2>${esc(p.title || "Highlight")}</h2>
+        <div class="meta">Story highlight · ${n} ${n === 1 ? "story" : "stories"}</div></div>`;
+      return;
+    }
+    $("lbCard").innerHTML = `<div class="lb-media">${media}${nav}</div>
+      <div class="lb-info">
+        <h2>${esc(p.title || "Untitled")}</h2>
+        <div class="meta">${esc(fmtDate(p.date))} · ${esc(p.format)}${p.status ? " · " + esc(p.status) : ""}${p.pillar ? " · " + esc(p.pillar) : ""}</div>
+        <div class="caption">${esc(p.caption) || '<span style="color:var(--muted)">No caption yet</span>'}</div>
+        <div class="row"><b>Status:</b> ${p.approved ? `<span style="color:var(--ok)">✓ ${esc(p.status)}</span>` : esc(p.status || "Not set")}</div>
+        ${p.feedback ? `<div class="row"><b>Feedback:</b></div><div class="fbbox">${esc(p.feedback)}</div>` : ""}
+        ${state.canEdit ? `<div class="row" style="margin-top:14px"><a href="${esc(p.notionUrl)}" target="_blank" rel="noopener">Open in Notion ↗</a></div>` : ""}
+      </div>`;
+  }
+
+  // ---------- Events ----------
+  $("gridArea").addEventListener("click", (e) => { const c = e.target.closest(".cell"); if (c) openLb(c.dataset.id); });
+  $("highlights").addEventListener("click", (e) => { const h = e.target.closest(".hl"); if (h) openHighlight(h.dataset.hl); });
+  $("avatarWrap").addEventListener("click", () => { if ((state.currentStories || []).length) openStories(); });
+  $("lbClose").onclick = closeLb;
+  $("lb").addEventListener("click", (e) => {
+    if (e.target.id === "lb") return closeLb();
+    const more = e.target.closest(".reel-more");
+    if (more) { more.closest(".reel-ov").classList.add("expanded"); more.hidden = true; return; }
+    const mute = e.target.closest(".reel-mute");
+    if (mute) {
+      const v = $("lbCard").querySelector(".reel-stage video");
+      if (v) { v.muted = !v.muted; mute.innerHTML = v.muted ? SOUND_OFF : SOUND_ON; }
+      return;
+    }
+    if (e.target.matches(".reel-stage > video")) {
+      const v = e.target, icon = $("lbCard").querySelector(".reel-paused");
+      if (v.paused) v.play(); else v.pause();
+      if (icon) icon.hidden = !v.paused;
+      return;
+    }
+    const b = e.target.closest(".lb-nav");
+    if (b && lbPost) { const n = lbPost.media.length; lbIndex = (lbIndex + Number(b.dataset.step) + n) % n; drawLb(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!lbPost) return;
+    if (e.key === "Escape") closeLb();
+    if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && lbPost.media.length > 1) {
+      const n = lbPost.media.length; lbIndex = (lbIndex + (e.key === "ArrowRight" ? 1 : -1) + n) % n; drawLb();
+    }
+  });
+  // Swipe for carousels on phones
+  let touchX = null;
+  $("lb").addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  $("lb").addEventListener("touchend", (e) => {
+    if (touchX == null || !lbPost || lbPost.media.length < 2) return;
+    const dx = e.changedTouches[0].clientX - touchX; touchX = null;
+    if (Math.abs(dx) > 40) { const n = lbPost.media.length; lbIndex = (lbIndex + (dx < 0 ? 1 : -1) + n) % n; drawLb(); }
+  });
+  document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { state.tab = t.dataset.tab; render(); }));
+  $("pillarBtn").onclick = () => { state.pillars = !state.pillars; render(); };
+  $("themeBtn").onclick = () => { state.theme = state.theme === "dark" ? "light" : "dark"; render(); };
+  $("refreshBtn").onclick = () => { toast("Refreshing…"); load(); };
+
+  // Profile picture: set by the customer on their settings page.
+  function setAvatar(src) {
+    const img = $("avatarImg");
+    if (!src) { img.hidden = true; img.removeAttribute("src"); return; }
+    if (img.getAttribute("src") === src) return;
+    img.onload = () => { img.hidden = false; };
+    img.onerror = () => { img.hidden = true; };
+    img.src = src;
+  }
+
+  // If a video can't be played, it may really be an image (e.g. a pasted link with no file name):
+  // try it as an image first, and only then show a friendly fallback.
+  function mediaFallback(el, src) {
+    const box = document.createElement("div");
+    if (el.closest(".cell")) {
+      box.className = "empty"; box.textContent = "▶ Video";
+    } else {
+      box.style.cssText = "color:#ccc;padding:40px;text-align:center;line-height:1.6";
+      box.append("This video can't play here.", document.createElement("br"));
+      const a = document.createElement("a");
+      a.href = src; a.target = "_blank"; a.rel = "noopener"; a.style.color = "#fff"; a.textContent = "Open video ↗";
+      box.append(a);
+    }
+    el.replaceWith(box);
+  }
+  document.addEventListener("error", (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement)) return;
+    const src = (v.getAttribute("src") || "").replace(/#t=.*$/, "");
+    const img = document.createElement("img");
+    img.alt = ""; img.className = v.className;
+    img.addEventListener("load", () => {
+      const stage = img.closest(".reel-stage");
+      if (stage) stage.querySelectorAll(".reel-mute, .reel-paused").forEach((x) => x.remove());
+    });
+    img.addEventListener("error", () => mediaFallback(img, src));
+    v.replaceWith(img);
+    img.src = src;
+  }, true);
+
+  document.documentElement.dataset.theme = state.theme;
+  load();
+})();
+</script>
+</body>
+</html>
